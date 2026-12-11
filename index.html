@@ -141,6 +141,8 @@ summary .sum{margin-left:auto;font-weight:normal;font-size:12px;color:var(--mute
 <select id="pal"><option value="red">District colors</option><option value="blue">Blue tones</option><option value="warm">Warm tones</option><option value="mix">Multi-color</option><option value="likert">Likert scale (blue to red)</option></select></label>
 <label class="row" id="likW" style="display:none"><input type="checkbox" id="likrev"> Reverse order (first column is most negative)</label>
 <div><div style="font-size:13px;font-weight:bold;margin-bottom:6px">Colors by series</div><div id="cpick" class="cp"></div></div>
+<label>Sized for
+<select id="size"><option value="doc">Documents (larger text)</option><option value="slide">Slides and large displays (smaller text)</option></select></label>
 <label>Title alignment
 <select id="align"><option value="left">Left</option><option value="center">Centered</option></select></label>
 <label class="row"><input type="checkbox" id="labels" checked> Show value labels</label>
@@ -209,7 +211,7 @@ summary .sum{margin-left:auto;font-weight:normal;font-size:12px;color:var(--mute
 <section class="stage"><canvas id="cv"></canvas></section>
 </main>
 <script>
-const W=1200,F='Arial, Helvetica, sans-serif';
+let W=800;const F='Arial, Helvetica, sans-serif';
 const PAL={red:['#BA0C2F','#1D4289','#FFBF3F','#00A6DE','#8A2432','#9EA5A2'],
 blue:['#1D4289','#00A6DE','#0047BB','#3CCBDA','#9EA5A2','#702082'],
 warm:['#BA0C2F','#FF5816','#FFBF3F','#8A2432','#FBD590','#9EA5A2'],
@@ -385,9 +387,10 @@ const GC=()=>$('grid').checked?'#e3e3e3':'rgba(0,0,0,0)';
 const ttl=(id,auto)=>{$(id).placeholder=auto||'None';return $(id+'on').checked?($(id).value.trim()||auto||''):''};
 function render(cv,scale){
   const ctx=cv.getContext('2d');
-  const P=48,type=eff();H=675;
+  W=$('size').value==='slide'?1200:800;
+  const P=W===800?32:48,type=eff();H=W*9/16;
   if(type==='table'&&picked)H=tableH(ctx,P);
-  cv.width=W*scale;cv.height=H*scale;ctx.setTransform(scale,0,0,scale,0,0);
+  scale=2400/W;cv.width=2400;cv.height=Math.round(H*scale);ctx.setTransform(scale,0,0,scale,0,0);
   const cols=colsNow(),al=$('align').value;
   if(!$('transp').checked){ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H)}
   const x0=al==='center'?W/2:P;
@@ -407,10 +410,12 @@ function render(cv,scale){
   const tv=$('type').value,hasLeg=tv==='line'||tv==='scolumn';
   if(!direct&&!mm&&type!=='donut'&&type!=='split'&&!(type==='tree'&&!d.useg)&&type!=='box'&&type!=='slope'&&type!=='table'&&(hasLeg?(m>=1&&$('lblpos').value!=='none'):m>1)){
     ctx.font='16px '+F;ctx.textAlign='left';
-    const items=names.map(s=>ctx.measureText(s).width+22),total=items.reduce((a,b)=>a+b+22,-22);
-    let lx=al==='center'?(W-total)/2:P;
-    names.forEach((s,j)=>{ctx.fillStyle=cols[j%cols.length];ctx.fillRect(lx,y+3,14,14);ctx.fillStyle='#000';ctx.fillText(s,lx+22,y);lx+=items[j]+22});
-    y+=36;
+    const items=names.map(s=>Math.min(W-2*P,ctx.measureText(s).width+22)),lines=[[]];let used=0;
+    items.forEach((w,j)=>{if(lines[lines.length-1].length&&used+w>W-2*P){lines.push([]);used=0}lines[lines.length-1].push(j);used+=w+22});
+    lines.forEach(r=>{let lx=al==='center'?(W-r.reduce((a,j)=>a+items[j]+22,-22))/2:P;
+      r.forEach(j=>{ctx.fillStyle=cols[j%cols.length];ctx.fillRect(lx,y+3,14,14);ctx.fillStyle='#000';ctx.fillText(fit(ctx,names[j],items[j]-22),lx+22,y);lx+=items[j]+22});
+      y+=24});
+    y+=12;
   }
   let bottom=H-28;
   {
@@ -703,12 +708,12 @@ function drawSlope(ctx,d,cols,T0,bottom,P,pct,fmt){
 function tblRows(){const r=rowsOf($('data').value);return r.length>=2&&r[0].length>=2?r:null}
 function tblRowH(n){return n<=20?44:n<=40?34:28}
 function tableH(ctx,P){
-  const r=tblRows();if(!r)return 675;
+  const r=tblRows();if(!r)return W*9/16;
   const tk=typeof tok==='function'?tok:(x=>x),n=r.length-1;
   ctx.font='bold 34px '+F;const tl=$('title').value.trim()?wrap(ctx,tk($('title').value).trim(),W-2*P).length:0;
   ctx.font='italic 20px '+F;const sl=$('sub').value.trim()?wrap(ctx,tk($('sub').value).trim(),W-2*P).length:0;
   const fl=footLines(ctx,P),src=fl.length?60+(fl.length-1)*20:28,leg=$('heat').value!=='none'?44:0;
-  return Math.max(675,Math.ceil(40+tl*42+sl*28+12+56+n*tblRowH(n)+leg+src+24));
+  return Math.max(W*9/16,Math.ceil(40+tl*42+sl*28+12+56+n*tblRowH(n)+leg+src+24));
 }
 function cohortIdx(i,j,n,nc){ // i = body row, j = value column (>=1)
   if($('cdir').value==='up')return (j-1)+i;
@@ -891,7 +896,7 @@ function gate(){
   $('dlall').disabled=!(has&&picked&&bulkMode&&master&&master.groups&&master.groups.length>0);
 }
 function draw(){if(resetting)return;if(!bulkMode&&$('raw').value!==$('data').value){$('raw').value=$('data').value;loadTable($('raw').value);return}$('cv').classList.toggle('chk',$('transp').checked);gate();sums();uiExtras();$('bwv').textContent=$('bw').value+'%';const sa=shApply();render($('cv'),2);shRestore(sa);pick()}
-['type','title','sub','data','pal','align','labels','srcOn','src','numfmt','dec','orient','swap','lblpos','lpos','heat','transp','lbub','grid','multi','pts','fill','bub','bins','hmode','likrev','p100','lwhich','cdir','cshow','hsteps','hmid','talign','xt','yt','xton','yton','bw','amin','amax','xmin','xmax','adec','note','fillc','spark'].forEach(id=>$(id).addEventListener('input',draw));
+['size','type','title','sub','data','pal','align','labels','srcOn','src','numfmt','dec','orient','swap','lblpos','lpos','heat','transp','lbub','grid','multi','pts','fill','bub','bins','hmode','likrev','p100','lwhich','cdir','cshow','hsteps','hmid','talign','xt','yt','xton','yton','bw','amin','amax','xmin','xmax','adec','note','fillc','spark'].forEach(id=>$(id).addEventListener('input',draw));
 $('type').addEventListener('change',()=>{
   const sc=$('type').value==='scatter',v=$('data').value;
   const t=$('type').value;$('bwW').style.display=(['line','donut','hist','tree','slope','table'].includes(t)||sc)?'none':'';$('axW').style.display=['donut','hist','tree'].includes(t)?'none':'';$('bubW').style.display=sc?'':'none';$('fillW').style.display=t==='line'?'':'none';$('hbW').style.display=$('hmW').style.display=t==='hist'?'':'none';$('xW').style.display=sc?'':'none';$('axl').textContent=sc?'Y axis range':t==='table'?'Color scale range (heat map)':'Value axis range';tblUI();['xt','xton','yt','yton'].forEach(id=>{$(id).closest('label').style.display=t==='table'?'none':''});legOpts(t);$('lblW').style.display=(t==='line'||t==='scolumn'||t==='donut')?'':'none';$('lwW').style.display=$('ptsW').style.display=$('lpW').style.display=$('lbubW').style.display=$('lbubH').style.display=t==='line'?'':'none';$('mulW').style.display=(t==='line'||t==='column')?'':'none';$('p100W').style.display=(t==='scolumn'||t==='sbar')?'':'none';$('orW').style.display=(sc||t==='hist'||t==='tree'||t==='box')?'none':'';$('swW').style.display=['line','donut','split','hist','tree','dot','box','slope','table'].includes(t)?'none':'';$('swap').checked=false;
@@ -899,7 +904,7 @@ $('type').addEventListener('change',()=>{
 });
 $('dl').onclick=async()=>{
   const c=document.createElement('canvas');const sa=shApply();render(c,2);shRestore(sa);
-  const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+  const blob=await pngBlob(c);
   const name=bulkMode?safe(curSchool||'chart')+'.png':(($('title').value.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'chart')+'.png');
   await saveBlob(blob,name,'Saved.');
 };
@@ -912,6 +917,12 @@ async function saveBlob(blob,name,okMsg){
     const m=$('msg');m.textContent=okMsg+' ';
     const l=document.createElement('a');l.href=u;l.target='_blank';l.rel='noopener';l.textContent='Nothing downloaded? Open it in a new tab and save from there.';l.style.color='var(--accent)';m.appendChild(l);
   }catch(e){$('msg').textContent='Could not save: '+e.message}
+}
+async function pngBlob(c){
+  const b=await new Promise(r=>c.toBlob(r,'image/png')),u=new Uint8Array(await b.arrayBuffer());
+  const ch=new Uint8Array(21),v=new DataView(ch.buffer),ppm=Math.round(c.width/6.5/0.0254);
+  v.setUint32(0,9);ch.set([112,72,89,115],4);v.setUint32(8,ppm);v.setUint32(12,ppm);ch[16]=1;v.setUint32(17,crc32(ch.subarray(4,17)));
+  return new Blob([u.subarray(0,33),ch,u.subarray(33)],{type:'image/png'});
 }
 let master=null,curSchool='';
 let bulkMode=false,bulkTouched=false;
@@ -1036,7 +1047,7 @@ function makeZip(files){
   return new Blob([...parts,...cd,new Uint8Array(e.buffer)],{type:'application/zip'});
 }
 let resetting=false;
-const DEF={},SETIDS=['title','sub','pal','align','labels','srcOn','src','numfmt','dec','orient','swap','lpos','heat','transp','lbub','grid','multi','pts','fill','bub','bins','hmode','likrev','p100','lwhich','cdir','cshow','hsteps','hmid','talign','xt','yt','xton','yton','bw','amin','amax','xmin','xmax','adec','note','fillc','spark','shared','bulkOn'];
+const DEF={},SETIDS=['size','title','sub','pal','align','labels','srcOn','src','numfmt','dec','orient','swap','lpos','heat','transp','lbub','grid','multi','pts','fill','bub','bins','hmode','likrev','p100','lwhich','cdir','cshow','hsteps','hmid','talign','xt','yt','xton','yton','bw','amin','amax','xmin','xmax','adec','note','fillc','spark','shared','bulkOn'];
 function captureDefaults(){SETIDS.forEach(id=>{const e=$(id);DEF[id]=e.type==='checkbox'?e.checked:e.value})}
 function resetSettings(){
   resetting=true;
@@ -1060,7 +1071,7 @@ $('dlall').onclick=async()=>{
       await new Promise(r=>setTimeout(r,0));
       const c=document.createElement('canvas'),sa=shApply();
       try{render(c,2)}finally{shRestore(sa)}
-      const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+      const blob=await pngBlob(c);
       let nm=safe(g),k=2;while(used.has(nm.toLowerCase()))nm=safe(g)+'-'+(k++);used.add(nm.toLowerCase());
       files.push({name:nm+'.png',data:new Uint8Array(await blob.arrayBuffer())});
     }
